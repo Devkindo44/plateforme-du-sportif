@@ -1,0 +1,358 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  EDITOR
+  MODERATOR
+  COACH
+  FAN
+}
+
+enum FanTier {
+  FREE
+  GOLD
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+  TRIALING
+}
+
+enum MediaType {
+  VIDEO
+  PHOTO
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+  DELETED
+}
+
+enum DonationStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  COMMENT_REPLY
+  MENTION
+  LIKE
+  SUBSCRIPTION
+  DONATION_THANKYOU
+  ADMIN
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  name              String?
+  avatarUrl         String?
+  tier              FanTier   @default(FREE)
+  role              UserRole  @default(FAN)
+  stripeCustomerId  String?   @unique
+  banned            Boolean   @default(false)
+  banReason         String?
+  twoFactorEnabled  Boolean   @default(false)
+  locale            String    @default("fr")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  passwordHash      String?
+  emailVerified     DateTime?
+  verificationToken String?   @unique
+  tokenExpiresAt    DateTime?
+
+  subscriptions  Subscription[]
+  donations      Donation[]
+  comments       Comment[]
+  notifications  Notification[]
+  accounts       Account[]
+  sessions       Session[]
+  referralCode   Referral?       @relation("ReferralOwner")
+  referrals      Referral[]      @relation("ReferralInviter")
+  athleteProfile AthleteProfile?
+  coachProfile   CoachProfile?
+
+  @@index([tier])
+  @@index([role])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String
+  stripeSubscriptionId String             @unique
+  stripePriceId        String
+  tier                 FanTier
+  status               SubscriptionStatus @default(INCOMPLETE)
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Donation {
+  id                    String         @id @default(cuid())
+  userId                String?
+  email                 String?
+  amount                Int
+  currency              String         @default("eur")
+  message               String?
+  isAnonymous           Boolean        @default(false)
+  isRecurring           Boolean        @default(false)
+  status                DonationStatus @default(PENDING)
+  stripePaymentIntentId String?
+  fundingGoalId         String?
+  createdAt             DateTime       @default(now())
+
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fundingGoal FundingGoal? @relation(fields: [fundingGoalId], references: [id])
+
+  @@index([userId])
+  @@index([fundingGoalId])
+}
+
+model FundingGoal {
+  id           String    @id @default(cuid())
+  title        String
+  description  String?
+  targetAmount Int
+  raisedAmount Int       @default(0)
+  currency     String    @default("eur")
+  deadline     DateTime?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+
+  donations Donation[]
+
+  @@index([active])
+}
+
+model Competition {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  title       String
+  date        DateTime?
+  location    String?
+  result      String?
+  externalUrl String?
+  accessTier  FanTier   @default(FREE)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  media Media[]
+
+  @@index([accessTier])
+  @@index([date])
+}
+
+model Media {
+  id            String    @id @default(cuid())
+  type          MediaType @default(VIDEO)
+  url           String
+  thumbnailUrl  String?
+  title         String?
+  accessTier    FanTier   @default(FREE)
+  competitionId String?
+  sort          Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+  tags        Tag[]        @relation("MediaTag")
+
+  @@index([accessTier])
+  @@index([type])
+}
+
+model Tag {
+  id    String  @id @default(cuid())
+  name  String  @unique
+  media Media[] @relation("MediaTag")
+}
+
+model Article {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  authorId    String?
+  status      String    @default("draft")
+  publishedAt DateTime?
+  coverUrl    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  translations Translation[]
+
+  @@index([status])
+}
+
+model Translation {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  locale     String
+  title      String
+  body       String?
+  articleId  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  article Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([entityType, entityId, locale])
+  @@index([entityType, entityId])
+}
+
+model Comment {
+  id         String        @id @default(cuid())
+  userId     String
+  entityType String
+  entityId   String
+  parentId   String?
+  body       String
+  status     CommentStatus @default(PENDING)
+  likes      Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  read      Boolean          @default(false)
+  payload   Json?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+model Referral {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  ownerId   String   @unique
+  inviterId String?
+  usages    Int      @default(0)
+  createdAt DateTime @default(now())
+
+  owner   User  @relation("ReferralOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  inviter User? @relation("ReferralInviter", fields: [inviterId], references: [id], onDelete: SetNull)
+}
+
+model AdminLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+model AthleteProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  photoUrl      String?
+  sport         String?
+  club          String?
+  position      String?
+  category      String?
+  city          String?
+  country       String?
+  presentation  String?  @db.Text
+  goals         String?  @db.Text
+  expectations  String?  @db.Text
+  instagram     String?
+  tiktok        String?
+  youtube       String?
+  website       String?
+  federationUrl String?
+  highlightUrl  String?
+  published     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sport])
+  @@index([club])
+  @@index([published])
+}
+
+model CoachProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  photoUrl     String?
+  organization String?
+  sport        String?
+  role         String?
+  city         String?
+  country      String?
+  bio          String?  @db.Text
+  website      String?
+  verified     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sport])
+}
