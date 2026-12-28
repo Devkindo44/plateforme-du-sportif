@@ -145,6 +145,11 @@ export default async function HomePage({
         <Link href={path(locale, "/admin")} className="hover:text-neutral-800">
           {t(locale, "administration")}
         </Link>
+        {" · "}
+        <Link href={path(locale, "/legal")} className="hover:text-neutral-800">
+          Mentions légales
+        </Link>
+
       </footer>
     </main>
   )
