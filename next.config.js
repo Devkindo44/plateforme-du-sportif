@@ -8,7 +8,6 @@ const nextConfig = {
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
   },
-  // En-têtes de sécurité (HSTS, CSP, X-Frame-Options, etc.)
   async headers() {
     return [
       {
@@ -19,6 +18,20 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
+              "frame-src https://js.stripe.com https://hooks.stripe.com",
+              "connect-src 'self' https://api.stripe.com https://api.cloudinary.com",
+              "font-src 'self'",
+              "object-src 'none'",
+              "base-uri 'self'",
+            ].join("; "),
+          },
         ],
       },
     ]

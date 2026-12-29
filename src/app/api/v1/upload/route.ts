@@ -9,6 +9,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Connexion requise" }, { status: 401 })
   }
 
+  const origin = req.headers.get("origin")
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host")
+  const allowed = process.env.NEXT_PUBLIC_APP_URL ?? ""
+
+  if (origin && allowed && !allowed.startsWith(origin)) {
+    return NextResponse.json({ error: "Origine non autorisée" }, { status: 403 })
+  }
+
+
   const ip = clientIp(req.headers)
   const { ok } = checkRateLimit(ip, "register")
   if (!ok) {
