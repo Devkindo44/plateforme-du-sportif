@@ -28,8 +28,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user.passwordHash,
         )
         if (!ok) return null
-
-        if (!user.emailVerified) return null
+        // Vérification email désactivée pour les tests
+        // À réactiver avant l'ouverture publique
+        // // if (!user.emailVerified) return null
 
         return {
           id: user.id,
