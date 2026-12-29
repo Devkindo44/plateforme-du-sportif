@@ -1,16 +1,11 @@
 import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
-import { PrismaAdapter } from "@auth/prisma-adapter"
 import bcrypt from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import "@/lib/env"
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: PrismaAdapter(prisma),
-  session: {
-    strategy: "database",
-    maxAge: 30 * 24 * 60 * 60, // 30 jours
-  },
+  session: { strategy: "jwt" },
   secret: process.env.AUTH_SECRET,
   providers: [
     Credentials({
@@ -47,16 +42,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async session({ session, user }) {
-      if (session.user && user) {
-        session.user.id = user.id
+    async jwt({ token, user }) {
+      if (user) {
+        token.sub = user.id as string
         const dbUser = await prisma.user.findUnique({
-          where: { id: user.id },
+          where: { id: user.id as string },
           select: { role: true, tier: true, banned: true },
         })
-        session.user.role = dbUser?.role ?? "FAN"
-        session.user.tier = dbUser?.tier ?? "FREE"
-        session.user.banned = dbUser?.banned ?? false
+        token.role = dbUser?.role ?? "FAN"
+        token.tier = dbUser?.tier ?? "FREE"
+        token.banned = dbUser?.banned ?? false
+      }
+      return token
+    },
+    async session({ session, token }) {
+      if (session.user) {
+        session.user.id = token.sub as string
+        session.user.role = (token.role as string) ?? "FAN"
+        session.user.tier = (token.tier as string) ?? "FREE"
+        session.user.banned = (token.banned as boolean) ?? false
       }
       return session
     },
